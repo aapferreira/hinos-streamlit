@@ -193,7 +193,11 @@ if gerar and st.session_state.ordem:
     for nome in st.session_state.ordem:
         incrementar_contador(nome)
     try:
-        supabase_client.table("listas_geradas").insert({"canticos": json.dumps(st.session_state.ordem)}).execute()
+        # Só insere se a lista for diferente da mais recente já salva
+        res = supabase_client.table("listas_geradas").select("canticos").order("created_at", desc=True).limit(1).execute()
+        ultima_lista = json.loads(res.data[0]["canticos"]) if res.data else None
+        if st.session_state.ordem != ultima_lista:
+            supabase_client.table("listas_geradas").insert({"canticos": json.dumps(st.session_state.ordem)}).execute()
     except Exception as e:
         st.warning(f"Não foi possível salvar a lista no Supabase: {e}")
 
@@ -256,24 +260,33 @@ else:
 
     opcoes = ["(nenhuma)"] + [f"{l['Data/Hora']} — {l['Cânticos escolhidos']}" for l in linhas]
 
-    if "radio_version" not in st.session_state:
-        st.session_state["radio_version"] = 0
+    # Guarda as linhas no session_state para o callback acessar
+    st.session_state["_linhas_listas"] = linhas
+    st.session_state["_opcoes_listas"] = opcoes
 
-    escolha = st.radio(
-        "Clique em uma lista para carregá-la:",
-        opcoes,
-        index=0,
-        key=f"lista_selecionada_{st.session_state['radio_version']}"
-    )
-
-    if escolha != "(nenhuma)":
-        idx_sel = opcoes.index(escolha) - 1  # desconta o "(nenhuma)"
-        canticos_carregados = json.loads(linhas[idx_sel]["_canticos_raw"])
+    def carregar_lista_selecionada():
+        escolha = st.session_state.get("lista_selecionada")
+        if not escolha or escolha == "(nenhuma)":
+            return
+        ops = st.session_state.get("_opcoes_listas", [])
+        lns = st.session_state.get("_linhas_listas", [])
+        if escolha not in ops:
+            return
+        idx_sel = ops.index(escolha) - 1
+        canticos_carregados = json.loads(lns[idx_sel]["_canticos_raw"])
         for k in list(st.session_state.keys()):
             if k.startswith("chk_"):
                 del st.session_state[k]
         st.session_state.ordem = canticos_carregados
         for nome in canticos_carregados:
             st.session_state[f"chk_{nome}"] = True
-        st.session_state["radio_version"] += 1
-        st.rerun()
+        # Reseta o radio para "(nenhuma)" após carregar
+        st.session_state["lista_selecionada"] = "(nenhuma)"
+
+    st.radio(
+        "Clique em uma lista para carregá-la:",
+        opcoes,
+        index=0,
+        key="lista_selecionada",
+        on_change=carregar_lista_selecionada,
+    )
