@@ -274,9 +274,12 @@ else:
             return
         idx_sel = ops.index(escolha) - 1
         canticos_carregados = json.loads(lns[idx_sel]["_canticos_raw"])
+        # Desmarca todos os hinos atualmente selecionados
         for k in list(st.session_state.keys()):
             if k.startswith("chk_"):
-                del st.session_state[k]
+                st.session_state[k] = False
+        st.session_state.ordem = []
+        # Marca apenas os hinos da lista carregada
         st.session_state.ordem = canticos_carregados
         for nome in canticos_carregados:
             st.session_state[f"chk_{nome}"] = True
