@@ -240,7 +240,9 @@ if gerar:
         st.header(f"")
 
         for idx, nome in enumerate(st.session_state.ordem, start=1):
-            conteudo = hinos[nome].upper().replace("\n", "<br>")
+            import re
+            # Colapsa múltiplas linhas em branco em uma única quebra
+            conteudo = re.sub(r'\n{2,}', '\n', hinos[nome].strip()).upper().replace("\n", "<br>")
 
             st.markdown(f"""
             <div style='font-size:32px; line-height:1.6;'>
