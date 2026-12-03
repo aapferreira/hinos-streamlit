@@ -1,17 +1,39 @@
 import streamlit as st
 from pathlib import Path
 import sqlite3
+import os
+import json
 from datetime import date
 from unicodedata import normalize
+from dotenv import load_dotenv
 
-# Drag-and-drop
-try:
-    from streamlit_sortables import sort_items
-    SORTABLE_AVAILABLE = True
-except ImportError:
-    SORTABLE_AVAILABLE = False
-
+# set_page_config deve ser a primeira chamada Streamlit
 st.set_page_config(page_title="Hinos", layout="wide")
+
+# Drag-and-drop (desabilitado: incompatível com Streamlit 1.32+)
+SORTABLE_AVAILABLE = False
+
+# -----------------------------
+# Credenciais Supabase
+# -----------------------------
+load_dotenv()
+
+SUPABASE_URL = os.getenv("SUPABASE_URL") or st.secrets.get("SUPABASE_URL", "")
+SUPABASE_KEY = os.getenv("SUPABASE_SECRET_KEY") or st.secrets.get("SUPABASE_SECRET_KEY", "")
+
+from supabase import create_client
+supabase_client = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+# -----------------------------
+# Supabase table setup (run once in Supabase SQL editor):
+# -- CREATE TABLE listas_geradas (
+# --   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+# --   created_at TIMESTAMPTZ DEFAULT now(),
+# --   canticos TEXT NOT NULL
+# -- );
+# -- ALTER TABLE listas_geradas ENABLE ROW LEVEL SECURITY;
+# -- CREATE POLICY "public access" ON listas_geradas FOR ALL USING (true) WITH CHECK (true);
+# -----------------------------
 
 HINOS_DIR = Path("hinos")
 DB_PATH = "hinos.db"
@@ -88,6 +110,15 @@ def toggle_hino(nome):
         if nome in st.session_state.ordem:
             st.session_state.ordem.remove(nome)
 
+
+def carregar_listas():
+    try:
+        res = supabase_client.table("listas_geradas").select("*").order("created_at", desc=True).execute()
+        return res.data
+    except Exception as e:
+        st.warning(f"Não foi possível carregar listas do Supabase: {e}")
+        return []
+
 # -----------------------------
 # Estado
 # -----------------------------
@@ -161,6 +192,10 @@ with col1:
 if gerar and st.session_state.ordem:
     for nome in st.session_state.ordem:
         incrementar_contador(nome)
+    try:
+        supabase_client.table("listas_geradas").insert({"canticos": json.dumps(st.session_state.ordem)}).execute()
+    except Exception as e:
+        st.warning(f"Não foi possível salvar a lista no Supabase: {e}")
 
 if st.button("🧹 Limpar"):
     st.session_state.ordem = []
@@ -191,3 +226,54 @@ if gerar:
             </div>
             <br><br><hr><br>
             """, unsafe_allow_html=True)
+
+# -----------------------------
+# Listas geradas
+# -----------------------------
+
+st.subheader("📋 Listas geradas")
+listas = carregar_listas()
+
+if not listas:
+    st.caption("Nenhuma lista gerada ainda.")
+else:
+    import pandas as pd
+    from datetime import datetime
+
+    linhas = []
+    for item in listas:
+        try:
+            dt = datetime.fromisoformat(item["created_at"].replace("Z", "+00:00"))
+            dt_formatada = dt.strftime("%d/%m/%Y %H:%M")
+        except Exception:
+            dt_formatada = item["created_at"]
+        canticos_lista = json.loads(item["canticos"])
+        linhas.append({
+            "Data/Hora": dt_formatada,
+            "Cânticos escolhidos": ", ".join(canticos_lista),
+            "_canticos_raw": item["canticos"]
+        })
+
+    opcoes = ["(nenhuma)"] + [f"{l['Data/Hora']} — {l['Cânticos escolhidos']}" for l in linhas]
+
+    if "radio_version" not in st.session_state:
+        st.session_state["radio_version"] = 0
+
+    escolha = st.radio(
+        "Clique em uma lista para carregá-la:",
+        opcoes,
+        index=0,
+        key=f"lista_selecionada_{st.session_state['radio_version']}"
+    )
+
+    if escolha != "(nenhuma)":
+        idx_sel = opcoes.index(escolha) - 1  # desconta o "(nenhuma)"
+        canticos_carregados = json.loads(linhas[idx_sel]["_canticos_raw"])
+        for k in list(st.session_state.keys()):
+            if k.startswith("chk_"):
+                del st.session_state[k]
+        st.session_state.ordem = canticos_carregados
+        for nome in canticos_carregados:
+            st.session_state[f"chk_{nome}"] = True
+        st.session_state["radio_version"] += 1
+        st.rerun()
