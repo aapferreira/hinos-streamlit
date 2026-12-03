@@ -1,4 +1,4 @@
-#!/home/apferreira/Desktop/hinos_python/venv/bin/python3
+#!/home/apferreira/StudyingProjects/hinos-streamlit/venv/bin/python3
 # -*- coding: utf-8 -*-
 import re
 import sys
