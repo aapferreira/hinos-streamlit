@@ -308,7 +308,7 @@ else:
         st.session_state["lista_selecionada"] = "(nenhuma)"
 
     st.radio(
-        "Clique em uma lista para carregá-la:",
+        "Clique em uma lista para carregá-la e depois clique em 'Gerar'.",
         opcoes,
         index=0,
         key="lista_selecionada",
