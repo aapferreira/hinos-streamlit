@@ -269,8 +269,11 @@ else:
     linhas = []
     for item in listas:
         try:
+            from datetime import timezone, timedelta
+            tz_brasilia = timezone(timedelta(hours=-3))
             dt = datetime.fromisoformat(item["created_at"].replace("Z", "+00:00"))
-            dt_formatada = dt.strftime("%d/%m/%Y %H:%M")
+            dt_local = dt.astimezone(tz_brasilia)
+            dt_formatada = dt_local.strftime("%d/%m/%Y %H:%M")
         except Exception:
             dt_formatada = item["created_at"]
         canticos_lista = json.loads(item["canticos"])
