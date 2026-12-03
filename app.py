@@ -262,8 +262,9 @@ listas = carregar_listas()
 if not listas:
     st.caption("Nenhuma lista gerada ainda.")
 else:
-    import pandas as pd
     from datetime import datetime
+
+    ITENS_POR_PAGINA = 10
 
     linhas = []
     for item in listas:
@@ -279,10 +280,20 @@ else:
             "_canticos_raw": item["canticos"]
         })
 
-    opcoes = ["(nenhuma)"] + [f"{l['Data/Hora']} — {l['Cânticos escolhidos']}" for l in linhas]
+    total_paginas = max(1, (len(linhas) + ITENS_POR_PAGINA - 1) // ITENS_POR_PAGINA)
+
+    if "pagina_listas" not in st.session_state:
+        st.session_state["pagina_listas"] = 1
+
+    pagina_atual = st.session_state["pagina_listas"]
+    inicio = (pagina_atual - 1) * ITENS_POR_PAGINA
+    fim = inicio + ITENS_POR_PAGINA
+    linhas_pagina = linhas[inicio:fim]
+
+    opcoes = ["(nenhuma)"] + [f"{l['Data/Hora']} — {l['Cânticos escolhidos']}" for l in linhas_pagina]
 
     # Guarda as linhas no session_state para o callback acessar
-    st.session_state["_linhas_listas"] = linhas
+    st.session_state["_linhas_listas"] = linhas_pagina
     st.session_state["_opcoes_listas"] = opcoes
 
     def carregar_lista_selecionada():
@@ -314,3 +325,17 @@ else:
         key="lista_selecionada",
         on_change=carregar_lista_selecionada,
     )
+
+    # Paginação
+    if total_paginas > 1:
+        col_ant, col_info, col_prox = st.columns([1, 2, 1])
+        with col_ant:
+            if st.button("◀ Anterior", disabled=(pagina_atual <= 1)):
+                st.session_state["pagina_listas"] -= 1
+                st.rerun()
+        with col_info:
+            st.caption(f"Página {pagina_atual} de {total_paginas} ({len(linhas)} listas no total)")
+        with col_prox:
+            if st.button("Próxima ▶", disabled=(pagina_atual >= total_paginas)):
+                st.session_state["pagina_listas"] += 1
+                st.rerun()
