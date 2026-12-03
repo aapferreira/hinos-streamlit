@@ -10,8 +10,11 @@ from dotenv import load_dotenv
 # set_page_config deve ser a primeira chamada Streamlit
 st.set_page_config(page_title="Hinos", layout="wide")
 
-# Drag-and-drop (desabilitado: incompatível com Streamlit 1.32+)
-SORTABLE_AVAILABLE = False
+try:
+    from streamlit_sortables import sort_items
+    SORTABLE_AVAILABLE = True
+except ImportError:
+    SORTABLE_AVAILABLE = False
 
 # -----------------------------
 # Credenciais Supabase
@@ -158,13 +161,15 @@ nomes = list(hinos_filtrados.keys())
 
 for i, nome in enumerate(nomes):
     col = colunas[i % 3]
-    contador = contadores.get(nome, 0)
+
+    # Inicializa a chave no session_state se ainda não existir
+    if f"chk_{nome}" not in st.session_state:
+        st.session_state[f"chk_{nome}"] = nome in st.session_state.ordem
 
     with col:
         st.checkbox(
-            f"{nome}", #f"{nome} ({contador})",
+            f"{nome}",
             key=f"chk_{nome}",
-            value=(nome in st.session_state.ordem),
             on_change=toggle_hino,
             args=(nome,)
         )
@@ -175,10 +180,24 @@ for i, nome in enumerate(nomes):
 
 st.subheader("Ajustar ordem (opcional)")
 
-if SORTABLE_AVAILABLE and st.session_state.ordem:
-    st.session_state.ordem = sort_items(st.session_state.ordem)
+if st.session_state.ordem:
+    if SORTABLE_AVAILABLE:
+        nova_ordem = sort_items(st.session_state.ordem)
+        st.session_state.ordem = nova_ordem
+    else:
+        st.caption("Arraste para reordenar (requer streamlit-sortables). Ordem atual:")
+        for i, nome in enumerate(st.session_state.ordem, start=1):
+            col_num, col_nome, col_up, col_down = st.columns([0.5, 6, 0.5, 0.5])
+            col_num.write(f"**{i}.**")
+            col_nome.write(nome)
+            if i > 1 and col_up.button("▲", key=f"up_{i}_{nome}"):
+                st.session_state.ordem[i-2], st.session_state.ordem[i-1] = st.session_state.ordem[i-1], st.session_state.ordem[i-2]
+                st.rerun()
+            if i < len(st.session_state.ordem) and col_down.button("▼", key=f"down_{i}_{nome}"):
+                st.session_state.ordem[i-1], st.session_state.ordem[i] = st.session_state.ordem[i], st.session_state.ordem[i-1]
+                st.rerun()
 else:
-    st.caption("Instale streamlit-sortables para arrastar")
+    st.caption("Nenhum hino selecionado.")
 
 # -----------------------------
 # Ações
